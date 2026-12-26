@@ -1,68 +1,73 @@
-### Put and Delete-HTTP Verbs
-### Working With API's--Json
+"""A local JSON API for experimenting with HTTP methods."""
+
+from itertools import count
 
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
+items = {
+    1: {"id": 1, "name": "Item 1", "description": "This is item 1"},
+    2: {"id": 2, "name": "Item 2", "description": "This is item 2"},
+}
+item_ids = count(3)
 
-##Initial Data in my to do list
-items = [
-    {"id": 1, "name": "Item 1", "description": "This is item 1"},
-    {"id": 2, "name": "Item 2", "description": "This is item 2"}
-]
 
-@app.route('/')
+def read_item_fields():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return None
+    name = body.get("name")
+    description = body.get("description", "")
+    if not isinstance(name, str) or not name.strip() or not isinstance(description, str):
+        return None
+    return {"name": name.strip(), "description": description}
+
+
+@app.get("/")
 def home():
-    return "Welcome To The Sample To DO List App"
+    return "Sample to-do list API"
 
-## Get: Retrieve all the items
 
-@app.route('/items',methods=['GET'])
+@app.get("/items")
 def get_items():
-    return jsonify(items)
+    return jsonify(list(items.values()))
 
-## get: Retireve a specific item by Id
-@app.route('/items/<int:item_id>',methods=['GET'])
+
+@app.get("/items/<int:item_id>")
 def get_item(item_id):
-    item=next((item for item in items if item["id"]==item_id),None)
-    if item is None:
-        return jsonify({"error":"item not found"})
-    return jsonify(item)
+    if item_id not in items:
+        return jsonify(error="Item not found"), 404
+    return jsonify(items[item_id])
 
-## Post :create a new task- API
-@app.route('/items',methods=['POST'])
+
+@app.post("/items")
 def create_item():
-    if not request.json or not 'name' in request.json:
-        return jsonify({"error":"item not found"})
-    new_item={
-        "id": items[-1]["id"] + 1 if items else 1,
-        "name":request.json['name'],
-        "description":request.json["description"]
+    fields = read_item_fields()
+    if fields is None:
+        return jsonify(error="Provide a nonempty name and an optional text description"), 400
+    item_id = next(item_ids)
+    items[item_id] = {"id": item_id, **fields}
+    return jsonify(items[item_id]), 201
 
 
-    }
-    items.append(new_item)
-    return jsonify(new_item)
+@app.put("/items/<int:item_id>")
+def replace_item(item_id):
+    if item_id not in items:
+        return jsonify(error="Item not found"), 404
+    fields = read_item_fields()
+    if fields is None:
+        return jsonify(error="Provide a nonempty name and an optional text description"), 400
+    items[item_id] = {"id": item_id, **fields}
+    return jsonify(items[item_id])
 
-# Put: Update an existing item
-@app.route('/items/<int:item_id>',methods=['PUT'])
-def update_item(item_id):
-    item = next((item for item in items if item["id"] == item_id), None)
-    if item is None:
-        return jsonify({"error": "Item not found"})
-    item['name'] = request.json.get('name', item['name'])
-    item['description'] = request.json.get('description', item['description'])
-    return jsonify(item)
 
-# DELETE: Delete an item
-@app.route('/items/<int:item_id>', methods=['DELETE'])
+@app.delete("/items/<int:item_id>")
 def delete_item(item_id):
-    global items
-    items = [item for item in items if item["id"] != item_id]
-    return jsonify({"result": "Item deleted"})
+    if item_id not in items:
+        return jsonify(error="Item not found"), 404
+    del items[item_id]
+    return "", 204
 
 
-
-
-if __name__ == '__main__':
-    app.run(debug=True)
+if __name__ == "__main__":
+    app.run()
